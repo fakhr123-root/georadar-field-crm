@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة مالك البرنامج (Super Admin) — GeoRadar Field CRM</title>
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rbac-ui.css" />
+  <style>
+    .cred-card {
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .cred-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 10px 0;
+    }
+    @media (max-width: 720px) {
+      .cred-grid { grid-template-columns: 1fr; }
+    }
+    .cred-item {
+      background: rgba(6, 13, 24, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 10px;
+      padding: 9px 12px;
+    }
+    .cred-item small {
+      display: block;
+      color: #94a3b8;
+      font-size: 11px;
+      margin-bottom: 3px;
+    }
+    .cred-item code {
+      color: #6ee7b7;
+      font-size: 13px;
+      font-weight: 800;
+      word-break: break-all;
+    }
+    .perm-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="rbac-shell">
+    <!-- Topbar -->
+    <div class="rbac-topbar">
+      <div class="rbac-brand">
+        <div class="rbac-brand-icon">👑</div>
+        <div>
+          <h1>لوحة مالك البرنامج (Super Admin)</h1>
+          <small id="ownerSubTitle">إدارة الشركات والباقات والصلاحيات — المستوى الأول</small>
+        </div>
+      </div>
+      <div class="rbac-actions">
+        <span id="dbModeBadge" class="rbac-badge rbac-badge-cyan">🟡 وضع التجربة المحلي</span>
+        <a href="index.html" class="rbac-btn rbac-btn-sm">🗺️ مستخرج الخرائط</a>
+        <button type="button" class="rbac-btn rbac-btn-sm rbac-btn-primary" onclick="openCompanyModal()">+ إنشاء مدير شركة جديد</button>
+        <button type="button" class="rbac-btn rbac-btn-sm rbac-btn-danger" onclick="window.GeoRadarRBAC.logout()">🚪 خروج</button>
+      </div>
+    </div>
+
+    <!-- One-Click Copy Credentials Card (Shown after creating a Company Manager without switching session) -->
+    <div id="credentialsCard" class="cred-card rbac-hidden">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:14px;font-weight:900;color:#6ee7b7;">✅ تم إنشاء حساب مدير الشركة بنجاح (جلستك كمالك برنامج لم تتأثر)</div>
+          <div id="credSubtitle" style="font-size:12px;color:#cbd5e1;margin-top:2px;"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="rbac-btn rbac-btn-primary rbac-btn-sm" onclick="copyLastCredentials()">📋 نسخ بيانات الدخول بنقرة واحدة</button>
+          <button type="button" class="rbac-btn rbac-btn-sm" onclick="closeCredentialsCard()">✕ إخفاء</button>
+        </div>
+      </div>
+      <div id="credWarning" class="rbac-alert rbac-alert-info rbac-hidden" style="margin-top:10px;margin-bottom:0;"></div>
+      <div class="cred-grid">
+        <div class="cred-item"><small>البريد الإلكتروني</small><code id="credEmail" dir="ltr"></code></div>
+        <div class="cred-item"><small>كلمة المرور المؤقتة</small><code id="credPass" dir="ltr"></code></div>
+        <div class="cred-item"><small>رابط تسجيل الدخول</small><code id="credUrl" dir="ltr"></code></div>
+      </div>
+    </div>
+
+    <!-- KPI Stats -->
+    <div class="rbac-grid-4">
+      <div class="rbac-stat">
+        <div class="label">🏢 إجمالي الشركات</div>
+        <div class="value" id="statTotalCompanies">0</div>
+      </div>
+      <div class="rbac-stat">
+        <div class="label">🟢 الشركات النشطة</div>
+        <div class="value" style="color:#34d399;" id="statActiveCompanies">0</div>
+      </div>
+      <div class="rbac-stat">
+        <div class="label">🔴 الموقوفة / المنتهية</div>
+        <div class="value" style="color:#fda4af;" id="statSuspendedCompanies">0</div>
+      </div>
+      <div class="rbac-stat">
+        <div class="label">🎧 تذاكر الدعم المفتوحة</div>
+        <div class="value" style="color:#fcd34d;" id="statOpenTickets">0</div>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="rbac-tabs">
+      <button type="button" class="rbac-tab active" data-tab="companies" onclick="switchTab('companies')">🏢 الشركات ومدراء الحسابات</button>
+      <button type="button" class="rbac-tab" data-tab="support" onclick="switchTab('support')">🎧 سجل دعم العملاء</button>
+      <button type="button" class="rbac-tab" data-tab="supabase" onclick="switchTab('supabase')">🗄️ ربط قاعدة بيانات Supabase</button>
+    </div>
+
+    <!-- TAB 1: COMPANIES & MANAGERS -->
+    <section id="tab-companies" class="rbac-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <div>
+          <h2 style="margin:0;font-size:16px;">إدارة الشركات والصلاحيات والحصص</h2>
+          <div style="font-size:12px;color:#94a3b8;">أنشئ حساب مدير شركة بالبريد وحدد صلاحياته بدقة قبل التفعيل. يمكنك إيقاف أو تفعيل أي شركة فوراً.</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="companySearchInput" type="text" class="rbac-input" style="width:220px;padding:7px 10px;" placeholder="🔍 بحث باسم الشركة أو البريد..." oninput="renderCompanies()" />
+          <button type="button" class="rbac-btn rbac-btn-primary rbac-btn-sm" onclick="openCompanyModal()">+ شركة / مدير جديد</button>
+        </div>
+      </div>
+
+      <div class="rbac-table-wrap">
+        <table class="rbac-table">
+          <thead>
+            <tr>
+              <th>الشركة ومديرها</th>
+              <th>الباقة والحالة</th>
+              <th>حصة المندوبين</th>
+              <th>الصلاحيات المفعّلة</th>
+              <th>الإجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="companiesTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: CUSTOMER SUPPORT LOG -->
+    <section id="tab-support" class="rbac-card rbac-hidden">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <div>
+          <h2 style="margin:0;font-size:16px;">سجل دعم العملاء وطلبات الترقية</h2>
+          <div style="font-size:12px;color:#94a3b8;">توثيق ومتابعة طلبات مدراء الشركات (زيادة المندوبين، تجديد الباقة، الدعم الفني).</div>
+        </div>
+        <button type="button" class="rbac-btn rbac-btn-primary rbac-btn-sm" onclick="openTicketModal()">+ تسجيل تذكرة دعم</button>
+      </div>
+
+      <div class="rbac-table-wrap">
+        <table class="rbac-table">
+          <thead>
+            <tr>
+              <th>الشركة</th>
+              <th>الموضوع والتفاصيل</th>
+              <th>الأولوية</th>
+              <th>الحالة</th>
+              <th>ملاحظات المالك</th>
+              <th>إجراء</th>
+            </tr>
+          </thead>
+          <tbody id="ticketsTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: SUPABASE LIVE CONFIG -->
+    <section id="tab-supabase" class="rbac-card rbac-hidden">
+      <h2 style="margin:0 0 6px;font-size:16px;">إعداد اتصال Supabase الحي (Auth + PostgreSQL RLS)</h2>
+      <div style="font-size:12.5px;color:#94a3b8;margin-bottom:14px;">
+        النظام يعمل الآن محلياً للتجربة الفورية. للربط الحي على الإنترنت: نفّذ ملف <code style="color:#6ee7b7;">supabase_schema.sql</code> في مشروع Supabase جديد، ثم أدخل بيانات المشروع أدناه.
+      </div>
+      <div class="rbac-grid-2">
+        <div class="rbac-field">
+          <label for="sbUrlInput">Supabase Project URL</label>
+          <input id="sbUrlInput" type="url" class="rbac-input" dir="ltr" placeholder="https://xxxx.supabase.co" />
+        </div>
+        <div class="rbac-field">
+          <label for="sbKeyInput">Supabase Anon Public Key</label>
+          <input id="sbKeyInput" type="password" class="rbac-input" dir="ltr" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." />
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;">
+        <button type="button" class="rbac-btn rbac-btn-primary" onclick="saveSupabaseSettings()">💾 حفظ وتفعيل اتصال Supabase</button>
+        <button type="button" class="rbac-btn rbac-btn-danger" onclick="clearSupabaseSettings()">🔄 العودة لوضع التجربة المحلي</button>
+        <button type="button" class="rbac-btn" onclick="resetDemoData()">🧹 إعادة تهيئة بيانات التجربة</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- MODAL: CREATE / EDIT COMPANY MANAGER -->
+  <div id="companyModal" class="rbac-modal-backdrop rbac-hidden">
+    <div class="rbac-modal" style="max-width:640px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <h3 id="companyModalTitle" style="margin:0;font-size:16px;">🏢 إنشاء شركة ومدير جديد</h3>
+        <button type="button" class="rbac-btn rbac-btn-sm" onclick="closeCompanyModal()">✕</button>
+      </div>
+      <div id="companyModalErr" class="rbac-alert rbac-alert-err rbac-hidden"></div>
+      <form id="companyForm">
+        <input type="hidden" id="compId" />
+        <div class="rbac-grid-2">
+          <div class="rbac-field">
+            <label for="compName">اسم الشركة *</label>
+            <input id="compName" class="rbac-input" required placeholder="مثال: شركة الرواد للتوزيع" />
+          </div>
+          <div class="rbac-field">
+            <label for="compManagerName">اسم مدير الشركة *</label>
+            <input id="compManagerName" class="rbac-input" required placeholder="أ. محمد علي" />
+          </div>
+          <div class="rbac-field">
+            <label for="compManagerEmail">البريد الإلكتروني للمدير *</label>
+            <input id="compManagerEmail" type="email" class="rbac-input" dir="ltr" required placeholder="manager@company.com" />
+          </div>
+          <div class="rbac-field">
+            <label for="compManagerPassword">كلمة المرور (تُولد تلقائياً إن تُركت فارغة)</label>
+            <input id="compManagerPassword" type="text" class="rbac-input" dir="ltr" placeholder="اتركه فارغاً لتوليد كلمة مرور آمنة" />
+          </div>
+          <div class="rbac-field">
+            <label for="compPhone">رقم الهاتف</label>
+            <input id="compPhone" class="rbac-input" dir="ltr" placeholder="+96777..." />
+          </div>
+          <div class="rbac-field">
+            <label for="compPlan">الباقة</label>
+            <select id="compPlan" class="rbac-select">
+              <option value="Starter">Starter</option>
+              <option value="Business" selected>Business</option>
+              <option value="Business Pro">Business Pro</option>
+              <option value="Enterprise">Enterprise</option>
+            </select>
+          </div>
+          <div class="rbac-field">
+            <label for="compStatus">حالة الاشتراك</label>
+            <select id="compStatus" class="rbac-select">
+              <option value="active">🟢 نشط (Active)</option>
+              <option value="suspended">🔴 موقوف (Suspended)</option>
+              <option value="expired">🟠 منتهي (Expired)</option>
+            </select>
+          </div>
+          <div class="rbac-field">
+            <label for="compMaxReps">الحد الأقصى للمندوبين (max_reps)</label>
+            <input id="compMaxReps" type="number" min="0" max="500" class="rbac-input" value="5" required />
+          </div>
+        </div>
+
+        <div style="font-size:12.5px;font-weight:800;color:#6ee7b7;margin:10px 0 8px;">🛡️ الصلاحيات الممنوحة لمدير الشركة:</div>
+        <div class="rbac-grid-2" style="gap:8px;margin-bottom:14px;">
+          <label class="rbac-switch-row">
+            <span>إنشاء وإدارة المندوبين (can_create_reps)</span>
+            <input id="permCanCreateReps" type="checkbox" checked />
+          </label>
+          <label class="rbac-switch-row" style="border-color:rgba(245,158,11,0.4);">
+            <span>إضافة مدراء مساعدين (can_add_co_managers)</span>
+            <input id="permCanAddCoManagers" type="checkbox" />
+          </label>
+          <label class="rbac-switch-row">
+            <span>استخدام مستخرج الخرائط (can_extract_maps)</span>
+            <input id="permCanExtractMaps" type="checkbox" checked />
+          </label>
+          <label class="rbac-switch-row">
+            <span>تصدير تقارير Excel / CSV (can_export_excel)</span>
+            <input id="permCanExportExcel" type="checkbox" checked />
+          </label>
+          <label class="rbac-switch-row">
+            <span>التتبع الميداني والزيارات (can_use_field_tracking)</span>
+            <input id="permCanFieldTracking" type="checkbox" checked />
+          </label>
+          <div class="rbac-switch-row">
+            <span>حصة الاستخراج (extract_quota)</span>
+            <input id="permExtractQuota" type="number" min="0" class="rbac-input" style="width:95px;padding:5px 8px;" value="5000" />
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="rbac-btn" onclick="closeCompanyModal()">إلغاء</button>
+          <button id="saveCompanyBtn" type="submit" class="rbac-btn rbac-btn-primary">💾 حفظ وتفعيل الصلاحيات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE / UPDATE SUPPORT TICKET -->
+  <div id="ticketModal" class="rbac-modal-backdrop rbac-hidden">
+    <div class="rbac-modal">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <h3 id="ticketModalTitle" style="margin:0;font-size:16px;">🎧 تذكرة دعم عملاء</h3>
+        <button type="button" class="rbac-btn rbac-btn-sm" onclick="closeTicketModal()">✕</button>
+      </div>
+      <form id="ticketForm">
+        <input type="hidden" id="tktId" />
+        <div class="rbac-field">
+          <label for="tktCompany">الشركة</label>
+          <select id="tktCompany" class="rbac-select"></select>
+        </div>
+        <div class="rbac-field">
+          <label for="tktSubject">الموضوع *</label>
+          <input id="tktSubject" class="rbac-input" required placeholder="مثال: طلب ترقية الباقة" />
+        </div>
+        <div class="rbac-field">
+          <label for="tktMessage">تفاصيل الطلب</label>
+          <textarea id="tktMessage" class="rbac-textarea" rows="3"></textarea>
+        </div>
+        <div class="rbac-grid-2">
+          <div class="rbac-field">
+            <label for="tktPriority">الأولوية</label>
+            <select id="tktPriority" class="rbac-select">
+              <option value="low">منخفضة</option>
+              <option value="normal" selected>عادية</option>
+              <option value="high">مرتفعة</option>
+              <option value="urgent">عاجلة</option>
+            </select>
+          </div>
+          <div class="rbac-field">
+            <label for="tktStatus">الحالة</label>
+            <select id="tktStatus" class="rbac-select">
+              <option value="open">مفتوحة</option>
+              <option value="in_progress">قيد المعالجة</option>
+              <option value="resolved">تم الحل</option>
+            </select>
+          </div>
+        </div>
+        <div class="rbac-field">
+          <label for="tktOwnerNotes">ملاحظات مالك البرنامج</label>
+          <textarea id="tktOwnerNotes" class="rbac-textarea" rows="2"></textarea>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="rbac-btn" onclick="closeTicketModal()">إلغاء</button>
+          <button type="submit" class="rbac-btn rbac-btn-primary">💾 حفظ التذكرة</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="rbac-core.js"></script>
+  <script>
+    (async function () {
+      const RBAC = window.GeoRadarRBAC;
+      const session = await RBAC.requireRole(['super_admin']);
+      if (!session) return;
+
+      let companies = [];
+      let tickets = [];
+      let lastCredentials = null;
+
+      document.getElementById('ownerSubTitle').textContent =
+        `${session.profile.full_name || session.profile.email} — التحكم الكامل بالشركات والصلاحيات`;
+
+      const dbBadge = document.getElementById('dbModeBadge');
+      if (RBAC.isSupabaseLive()) {
+        dbBadge.className = 'rbac-badge rbac-badge-emerald';
+        dbBadge.textContent = '🟢 Supabase حي';
+      } else {
+        dbBadge.className = 'rbac-badge rbac-badge-amber';
+        dbBadge.textContent = '🟡 وضع التجربة المحلي';
+      }
+
+      const cfg = RBAC.getSupabaseConfig();
+      document.getElementById('sbUrlInput').value = cfg.url || '';
+      document.getElementById('sbKeyInput').value = cfg.anonKey || '';
+
+      window.switchTab = function (name) {
+        ['companies', 'support', 'supabase'].forEach(t => {
+          document.getElementById('tab-' + t).classList.toggle('rbac-hidden', t !== name);
+          const btn = document.querySelector(`.rbac-tab[data-tab="${t}"]`);
+          if (btn) btn.classList.toggle('active', t === name);
+        });
+      };
+
+      async function loadAll() {
+        try {
+          [companies, tickets] = await Promise.all([
+            RBAC.listCompanies(),
+            RBAC.listSupportTickets()
+          ]);
+        } catch (err) {
+          RBAC.showToast(err.message || 'تعذر تحميل البيانات', true);
+        }
+        renderStats();
+        renderCompanies();
+        renderTickets();
+      }
+
+      function renderStats() {
+        document.getElementById('statTotalCompanies').textContent = companies.length;
+        document.getElementById('statActiveCompanies').textContent = companies.filter(c => c.status === 'active').length;
+        document.getElementById('statSuspendedCompanies').textContent = companies.filter(c => c.status !== 'active').length;
+        document.getElementById('statOpenTickets').textContent = tickets.filter(t => t.status !== 'resolved').length;
+      }
+
+      window.renderCompanies = function () {
+        const q = String(document.getElementById('companySearchInput').value || '').trim().toLowerCase();
+        const filtered = companies.filter(c =>
+          !q ||
+          String(c.name || '').toLowerCase().includes(q) ||
+          String(c.manager_name || '').toLowerCase().includes(q) ||
+          String(c.manager_email || '').toLowerCase().includes(q)
+        );
+        const tbody = document.getElementById('companiesTableBody');
+        if (!filtered.length) {
+          tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:24px;">لا توجد شركات مطابقة.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = filtered.map(c => {
+          const p = Object.assign({}, RBAC.DEFAULT_COMPANY_PERMS, c.permissions || {});
+          const statusBadge = c.status === 'active'
+            ? '<span class="rbac-badge rbac-badge-emerald">🟢 نشط</span>'
+            : (c.status === 'suspended'
+              ? '<span class="rbac-badge rbac-badge-rose">🔴 موقوف</span>'
+              : '<span class="rbac-badge rbac-badge-amber">🟠 منتهي</span>');
+          const toggleLabel = c.status === 'active' ? '⏸️ إيقاف فوري' : '▶️ تفعيل';
+          const toggleCls = c.status === 'active' ? 'rbac-btn-danger' : 'rbac-btn-primary';
+          return `
+            <tr>
+              <td>
+                <div style="font-weight:800;color:#fff;">${RBAC.escapeHtml(c.name)}</div>
+                <div style="font-size:11.5px;color:#94a3b8;">${RBAC.escapeHtml(c.manager_name)} • <span dir="ltr">${RBAC.escapeHtml(c.manager_email)}</span></div>
+              </td>
+              <td>
+                <div>${statusBadge}</div>
+                <div style="font-size:11px;color:#94a3b8;margin-top:3px;">${RBAC.escapeHtml(c.subscription_plan || 'Business')}</div>
+              </td>
+              <td>
+                <span class="rbac-badge rbac-badge-cyan">👥 حد: ${Number(p.max_reps || 0)}</span>
+              </td>
+              <td>
+                <div class="perm-chips">
+                  ${p.can_create_reps ? '<span class="rbac-badge rbac-badge-emerald">إنشاء مندوبين</span>' : '<span class="rbac-badge rbac-badge-slate">بدون إنشاء مندوبين</span>'}
+                  ${p.can_add_co_managers ? '<span class="rbac-badge rbac-badge-amber">مدراء مساعدون</span>' : ''}
+                  ${p.can_extract_maps ? '<span class="rbac-badge rbac-badge-cyan">استخراج خرائط</span>' : ''}
+                  ${p.can_export_excel ? '<span class="rbac-badge rbac-badge-emerald">Excel</span>' : ''}
+                  ${p.can_use_field_tracking ? '<span class="rbac-badge rbac-badge-cyan">تتبع ميداني</span>' : ''}
+                </div>
+              </td>
+              <td style="white-space:nowrap;">
+                <button type="button" class="rbac-btn rbac-btn-sm" onclick="editCompany('${c.id}')">⚙️ تعديل الصلاحيات</button>
+                <button type="button" class="rbac-btn rbac-btn-sm ${toggleCls}" onclick="quickToggleCompany('${c.id}')">${toggleLabel}</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      };
+
+      function renderTickets() {
+        const tbody = document.getElementById('ticketsTableBody');
+        if (!tickets.length) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:24px;">لا توجد تذاكر دعم حالياً.</td></tr>';
+          return;
+        }
+        const prioMap = {
+          low: '<span class="rbac-badge rbac-badge-slate">منخفضة</span>',
+          normal: '<span class="rbac-badge rbac-badge-cyan">عادية</span>',
+          high: '<span class="rbac-badge rbac-badge-amber">مرتفعة</span>',
+          urgent: '<span class="rbac-badge rbac-badge-rose">عاجلة</span>'
+        };
+        const stMap = {
+          open: '<span class="rbac-badge rbac-badge-rose">مفتوحة</span>',
+          in_progress: '<span class="rbac-badge rbac-badge-amber">قيد المعالجة</span>',
+          resolved: '<span class="rbac-badge rbac-badge-emerald">تم الحل</span>'
+        };
+        tbody.innerHTML = tickets.map(t => `
+          <tr>
+            <td style="font-weight:800;">${RBAC.escapeHtml(t.company_name || '—')}</td>
+            <td>
+              <div style="font-weight:800;color:#fff;">${RBAC.escapeHtml(t.subject)}</div>
+              <div style="font-size:11.5px;color:#94a3b8;">${RBAC.escapeHtml(t.message || '')}</div>
+            </td>
+            <td>${prioMap[t.priority] || prioMap.normal}</td>
+            <td>${stMap[t.status] || stMap.open}</td>
+            <td style="font-size:12px;color:#cbd5e1;">${RBAC.escapeHtml(t.owner_notes || '—')}</td>
+            <td>
+              <button type="button" class="rbac-btn rbac-btn-sm" onclick="editTicket('${t.id}')">✏️ متابعة</button>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      function showCredentialsCard(creds, warning) {
+        lastCredentials = creds;
+        document.getElementById('credSubtitle').textContent =
+          `الشركة: ${creds.companyName} — المدير: ${creds.fullName}`;
+        document.getElementById('credEmail').textContent = creds.email;
+        document.getElementById('credPass').textContent = creds.password;
+        document.getElementById('credUrl').textContent = creds.loginUrl;
+        const warnEl = document.getElementById('credWarning');
+        if (warning) {
+          warnEl.textContent = '⚠️ ' + warning;
+          warnEl.classList.remove('rbac-hidden');
+        } else {
+          warnEl.classList.add('rbac-hidden');
+        }
+        document.getElementById('credentialsCard').classList.remove('rbac-hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      window.closeCredentialsCard = function () {
+        document.getElementById('credentialsCard').classList.add('rbac-hidden');
+      };
+
+      window.copyLastCredentials = async function () {
+        if (!lastCredentials) return;
+        const text =
+          `بيانات الدخول إلى GeoRadar Field CRM\n` +
+          `الشركة: ${lastCredentials.companyName}\n` +
+          `المدير: ${lastCredentials.fullName}\n` +
+          `رابط الدخول: ${lastCredentials.loginUrl}\n` +
+          `البريد الإلكتروني: ${lastCredentials.email}\n` +
+          `كلمة المرور: ${lastCredentials.password}`;
+        const ok = await RBAC.copyToClipboard(text);
+        RBAC.showToast(ok ? '✅ تم نسخ بيانات الدخول إلى الحافظة!' : 'تعذر النسخ التلقائي', !ok);
+      };
+
+      window.openCompanyModal = function (comp) {
+        document.getElementById('companyModalErr').classList.add('rbac-hidden');
+        const p = Object.assign({}, RBAC.DEFAULT_COMPANY_PERMS, (comp && comp.permissions) || {});
+        document.getElementById('companyModalTitle').textContent = comp ? '⚙️ تعديل الشركة والصلاحيات' : '🏢 إنشاء مدير شركة وتحديد صلاحياته';
+        document.getElementById('compId').value = comp ? comp.id : '';
+        document.getElementById('compName').value = comp ? comp.name : '';
+        document.getElementById('compManagerName').value = comp ? comp.manager_name : '';
+        document.getElementById('compManagerEmail').value = comp ? comp.manager_email : '';
+        document.getElementById('compManagerPassword').value = '';
+        document.getElementById('compPhone').value = comp ? (comp.phone || '') : '';
+        document.getElementById('compPlan').value = comp ? (comp.subscription_plan || 'Business') : 'Business';
+        document.getElementById('compStatus').value = comp ? (comp.status || 'active') : 'active';
+        document.getElementById('compMaxReps').value = Number(p.max_reps ?? 5);
+        document.getElementById('permCanCreateReps').checked = Boolean(p.can_create_reps);
+        document.getElementById('permCanAddCoManagers').checked = Boolean(p.can_add_co_managers); // defaults false
+        document.getElementById('permCanExtractMaps').checked = Boolean(p.can_extract_maps);
+        document.getElementById('permCanExportExcel').checked = Boolean(p.can_export_excel);
+        document.getElementById('permCanFieldTracking').checked = Boolean(p.can_use_field_tracking);
+        document.getElementById('permExtractQuota').value = Number(p.extract_quota ?? 5000);
+        document.getElementById('companyModal').classList.remove('rbac-hidden');
+      };
+
+      window.editCompany = function (id) {
+        const comp = companies.find(c => c.id === id);
+        if (comp) openCompanyModal(comp);
+      };
+
+      window.closeCompanyModal = function () {
+        document.getElementById('companyModal').classList.add('rbac-hidden');
+      };
+
+      window.quickToggleCompany = async function (id) {
+        const comp = companies.find(c => c.id === id);
+        if (!comp) return;
+        try {
+          const updated = await RBAC.toggleCompanyStatus(comp);
+          RBAC.showToast(updated.status === 'active' ? '✅ تم تفعيل الشركة فوراً' : '⏸️ تم إيقاف الشركة فوراً');
+          await loadAll();
+        } catch (err) {
+          RBAC.showToast(err.message || 'تعذر تحديث الحالة', true);
+        }
+      };
+
+      document.getElementById('companyForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const errEl = document.getElementById('companyModalErr');
+        const btn = document.getElementById('saveCompanyBtn');
+        errEl.classList.add('rbac-hidden');
+        btn.disabled = true;
+        try {
+          const payload = {
+            id: document.getElementById('compId').value || undefined,
+            name: document.getElementById('compName').value.trim(),
+            manager_name: document.getElementById('compManagerName').value.trim(),
+            manager_email: document.getElementById('compManagerEmail').value.trim(),
+            manager_password: document.getElementById('compManagerPassword').value.trim(),
+            phone: document.getElementById('compPhone').value.trim(),
+            subscription_plan: document.getElementById('compPlan').value,
+            status: document.getElementById('compStatus').value,
+            permissions: {
+              max_reps: Number(document.getElementById('compMaxReps').value || 0),
+              can_create_reps: document.getElementById('permCanCreateReps').checked,
+              can_add_co_managers: document.getElementById('permCanAddCoManagers').checked,
+              can_extract_maps: document.getElementById('permCanExtractMaps').checked,
+              can_export_excel: document.getElementById('permCanExportExcel').checked,
+              can_use_field_tracking: document.getElementById('permCanFieldTracking').checked,
+              extract_quota: Number(document.getElementById('permExtractQuota').value || 0)
+            }
+          };
+          const saved = await RBAC.saveCompany(payload);
+          closeCompanyModal();
+          await loadAll();
+          if (saved && saved._createdCredentials) {
+            showCredentialsCard(saved._createdCredentials, saved._authProvisionWarning);
+            RBAC.showToast('✅ تم إنشاء حساب مدير الشركة بنجاح');
+          } else {
+            RBAC.showToast('✅ تم تحديث بيانات وصلاحيات الشركة');
+          }
+        } catch (err) {
+          errEl.textContent = err && err.message ? err.message : 'حدث خطأ أثناء الحفظ.';
+          errEl.classList.remove('rbac-hidden');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      window.openTicketModal = function (tkt) {
+        const sel = document.getElementById('tktCompany');
+        sel.innerHTML = '<option value="">— اختر الشركة —</option>' +
+          companies.map(c => `<option value="${c.id}">${RBAC.escapeHtml(c.name)}</option>`).join('');
+        document.getElementById('tktId').value = tkt ? tkt.id : '';
+        document.getElementById('tktCompany').value = tkt ? (tkt.company_id || '') : '';
+        document.getElementById('tktSubject').value = tkt ? (tkt.subject || '') : '';
+        document.getElementById('tktMessage').value = tkt ? (tkt.message || '') : '';
+        document.getElementById('tktPriority').value = tkt ? (tkt.priority || 'normal') : 'normal';
+        document.getElementById('tktStatus').value = tkt ? (tkt.status || 'open') : 'open';
+        document.getElementById('tktOwnerNotes').value = tkt ? (tkt.owner_notes || '') : '';
+        document.getElementById('ticketModal').classList.remove('rbac-hidden');
+      };
+
+      window.editTicket = function (id) {
+        const t = tickets.find(x => x.id === id);
+        if (t) openTicketModal(t);
+      };
+
+      window.closeTicketModal = function () {
+        document.getElementById('ticketModal').classList.add('rbac-hidden');
+      };
+
+      document.getElementById('ticketForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const cid = document.getElementById('tktCompany').value;
+        const comp = companies.find(c => c.id === cid);
+        try {
+          await RBAC.saveSupportTicket({
+            id: document.getElementById('tktId').value || undefined,
+            company_id: cid || null,
+            company_name: comp ? comp.name : 'عميل عام',
+            subject: document.getElementById('tktSubject').value.trim(),
+            message: document.getElementById('tktMessage').value.trim(),
+            priority: document.getElementById('tktPriority').value,
+            status: document.getElementById('tktStatus').value,
+            owner_notes: document.getElementById('tktOwnerNotes').value.trim()
+          });
+          closeTicketModal();
+          await loadAll();
+          RBAC.showToast('✅ تم حفظ تذكرة الدعم');
+        } catch (err) {
+          RBAC.showToast(err.message || 'تعذر حفظ التذكرة', true);
+        }
+      });
+
+      window.saveSupabaseSettings = function () {
+        const u = document.getElementById('sbUrlInput').value.trim();
+        const k = document.getElementById('sbKeyInput').value.trim();
+        if (!u || !k) {
+          RBAC.showToast('يرجى إدخال الرابط والمفتاح معاً', true);
+          return;
+        }
+        RBAC.saveSupabaseConfig(u, k);
+        RBAC.setSession(null);
+        RBAC.showToast('✅ تم حفظ إعدادات Supabase — جاري التوجيه لتسجيل الدخول الحي...');
+        setTimeout(() => { window.location.href = 'login.html'; }, 1000);
+      };
+
+      window.clearSupabaseSettings = function () {
+        RBAC.saveSupabaseConfig('', '');
+        RBAC.setSession(null);
+        RBAC.showToast('🔄 تم التحويل لوضع التجربة المحلي');
+        setTimeout(() => { window.location.href = 'login.html'; }, 800);
+      };
+
+      window.resetDemoData = function () {
+        if (!confirm('هل تريد إعادة تهيئة بيانات التجربة المحلية إلى الحالة الافتراضية؟')) return;
+        RBAC.resetDemoDb();
+        loadAll();
+        RBAC.showToast('✅ تم إعادة تهيئة بيانات التجربة');
+      };
+
+      await loadAll();
+    })();
+  </script>
+</body>
+</html>

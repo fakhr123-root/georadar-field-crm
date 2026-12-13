@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: georadar-field-crm
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    envVars:
+      - key: NODE_ENV
+        value: production

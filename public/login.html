@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تسجيل الدخول — GeoRadar Field CRM</title>
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rbac-ui.css" />
+  <style>
+    .login-wrap {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .login-box {
+      width: 100%;
+      max-width: 460px;
+    }
+    .demo-pill-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    @media (max-width: 480px) {
+      .demo-pill-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="login-wrap">
+    <div class="rbac-card login-box">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;">
+        <div class="rbac-brand">
+          <div class="rbac-brand-icon">📡</div>
+          <div>
+            <h1>GeoRadar Field CRM</h1>
+            <small>نظام الصلاحيات والعمليات الميدانية — بالدعوة فقط</small>
+          </div>
+        </div>
+        <a href="index.html" class="rbac-btn rbac-btn-sm">🗺️ المستخرج</a>
+      </div>
+
+      <div id="modeBanner" class="rbac-alert rbac-alert-info" style="margin-bottom:14px;"></div>
+      <div id="resumeWrap" class="rbac-hidden" style="margin-bottom:12px;"></div>
+      <div id="loginError" class="rbac-alert rbac-alert-err rbac-hidden"></div>
+
+      <form id="loginForm" autocomplete="on">
+        <div class="rbac-field">
+          <label for="loginIdentifier">البريد الإلكتروني</label>
+          <input id="loginIdentifier" type="text" class="rbac-input" dir="ltr" placeholder="name@company.com" required autocomplete="username" />
+        </div>
+        <div class="rbac-field">
+          <label for="loginPassword">كلمة المرور</label>
+          <input id="loginPassword" type="password" class="rbac-input" dir="ltr" placeholder="••••••••" required autocomplete="current-password" />
+        </div>
+        <button id="loginSubmitBtn" type="submit" class="rbac-btn rbac-btn-primary" style="width:100%;padding:11px;font-size:14px;margin-top:4px;">
+          🔐 تسجيل الدخول والتوجيه حسب الصلاحية
+        </button>
+      </form>
+
+      <div id="demoQuickBox" class="rbac-subcard" style="margin-top:16px;">
+        <div style="font-size:12px;font-weight:800;color:#cbd5e1;margin-bottom:4px;">⚡ دخول سريع للتجربة (الوضع المحلي التجريبي)</div>
+        <div style="font-size:11px;color:#94a3b8;">جرّب المستويات الثلاثة فوراً بدون إعداد قاعدة بيانات:</div>
+        <div class="demo-pill-grid">
+          <button type="button" class="rbac-btn rbac-btn-sm rbac-btn-cyan" onclick="quickDemoLogin('admin@georadar.app','admin123')">
+            👑 مالك البرنامج
+          </button>
+          <button type="button" class="rbac-btn rbac-btn-sm rbac-btn-primary" onclick="quickDemoLogin('manager@alnukhba.com','manager123')">
+            🏢 مدير شركة
+          </button>
+          <button type="button" class="rbac-btn rbac-btn-sm" onclick="quickDemoLogin('rep@alnukhba.com','rep123')">
+            📍 مندوب ميداني
+          </button>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;text-align:center;font-size:11.5px;color:#94a3b8;line-height:1.7;">
+        <div style="color:#fcd34d;font-weight:800;">🔒 التسجيل الذاتي مغلق — النظام يعمل بالدعوة فقط</div>
+        يتم إنشاء حسابات <span style="color:#7dd3fc;font-weight:700;">مدراء الشركات</span> عبر مالك البرنامج، وحسابات <span style="color:#6ee7b7;font-weight:700;">المندوبين</span> عبر مدير الشركة.
+      </div>
+    </div>
+  </div>
+
+  <script src="rbac-core.js"></script>
+  <script>
+    (function () {
+      const RBAC = window.GeoRadarRBAC;
+      const modeBanner = document.getElementById('modeBanner');
+      const demoBox = document.getElementById('demoQuickBox');
+      const resumeWrap = document.getElementById('resumeWrap');
+      const errBox = document.getElementById('loginError');
+      const form = document.getElementById('loginForm');
+      const submitBtn = document.getElementById('loginSubmitBtn');
+
+      if (RBAC.isSupabaseLive()) {
+        modeBanner.className = 'rbac-alert rbac-alert-ok';
+        modeBanner.textContent = '🟢 متصل بقاعدة بيانات Supabase الحية (Auth + RLS)';
+        demoBox.classList.add('rbac-hidden');
+      } else {
+        modeBanner.className = 'rbac-alert rbac-alert-info';
+        modeBanner.textContent = '🟡 وضع التجربة المحلي نشط — يمكنك ربط Supabase في أي وقت من لوحة مالك البرنامج.';
+      }
+
+      const existing = RBAC.getSession();
+      if (existing && existing.profile && existing.profile.role) {
+        const dest = RBAC.getRoleHomePath(existing.profile.role);
+        resumeWrap.classList.remove('rbac-hidden');
+        resumeWrap.innerHTML = `<a href="${dest}" class="rbac-btn rbac-btn-cyan" style="width:100%;">↩️ المتابعة إلى لوحتك (${RBAC.escapeHtml(existing.profile.full_name || existing.profile.email)})</a>`;
+      }
+
+      async function doLogin(email, pass) {
+        errBox.classList.add('rbac-hidden');
+        submitBtn.disabled = true;
+        submitBtn.textContent = '⏳ جاري التحقق من الصلاحيات...';
+        try {
+          const sess = await RBAC.login(email, pass);
+          window.location.href = RBAC.getRoleHomePath(sess.profile.role);
+        } catch (err) {
+          errBox.textContent = err && err.message ? err.message : 'تعذر تسجيل الدخول.';
+          errBox.classList.remove('rbac-hidden');
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = '🔐 تسجيل الدخول والتوجيه حسب الصلاحية';
+        }
+      }
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        doLogin(
+          document.getElementById('loginIdentifier').value,
+          document.getElementById('loginPassword').value
+        );
+      });
+
+      window.quickDemoLogin = function (email, pass) {
+        document.getElementById('loginIdentifier').value = email;
+        document.getElementById('loginPassword').value = pass;
+        doLogin(email, pass);
+      };
+    })();
+  </script>
+</body>
+</html>

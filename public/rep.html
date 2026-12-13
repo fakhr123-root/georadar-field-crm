@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>تطبيق المندوب الميداني — GeoRadar Field CRM</title>
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rbac-ui.css" />
+  <style>
+    .rep-mobile-shell {
+      position: relative;
+      z-index: 1;
+      max-width: 540px;
+      margin: 0 auto;
+      padding: 12px 12px 48px;
+    }
+    .gps-hero-btn {
+      width: 100%;
+      padding: 15px 16px;
+      font-size: 15px;
+      font-weight: 900;
+      border-radius: 14px;
+    }
+    .place-card {
+      background: rgba(15, 28, 48, 0.86);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 13px;
+      margin-bottom: 10px;
+    }
+    .place-card.visited {
+      border-color: rgba(16, 185, 129, 0.45);
+      opacity: 0.85;
+    }
+    .tool-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="rep-mobile-shell">
+    <!-- Mobile Topbar -->
+    <div class="rbac-topbar" style="padding:11px 14px;margin-bottom:14px;">
+      <div class="rbac-brand">
+        <div class="rbac-brand-icon">📍</div>
+        <div>
+          <h1 id="repNameTitle" style="font-size:15px;">المندوب الميداني</h1>
+          <small id="repCompanySub">جاري التحميل...</small>
+        </div>
+      </div>
+      <button type="button" class="rbac-btn rbac-btn-sm rbac-btn-danger" onclick="window.GeoRadarRBAC.logout()">🚪 خروج</button>
+    </div>
+
+    <!-- Dynamic Tools Bar (Shows ONLY tools enabled by Company Manager) -->
+    <div id="repToolsBar" class="tool-bar">
+      <button id="btnQuickVisit" type="button" class="rbac-btn rbac-btn-primary rbac-btn-sm rbac-hidden" onclick="openVisitModal()">📝 تسجيل زيارة</button>
+      <button id="btnAddPlace" type="button" class="rbac-btn rbac-btn-cyan rbac-btn-sm rbac-hidden" onclick="openAddPlaceModal()">➕ إضافة مكان جديد</button>
+      <a id="btnMapSearch" href="index.html" class="rbac-btn rbac-btn-sm rbac-hidden">🗺️ البحث في الخريطة</a>
+      <button id="btnExportMyVisits" type="button" class="rbac-btn rbac-btn-sm rbac-hidden" onclick="exportMyVisits()">📥 تصدير زياراتي</button>
+    </div>
+
+    <!-- CARD 1: ONE-TAP GPS ATTENDANCE -->
+    <div id="attendanceCard" class="rbac-card" style="margin-bottom:14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div style="font-size:14.5px;font-weight:900;">🕒 الحضور والانصراف الميداني</div>
+        <span id="gpsReqBadge" class="rbac-badge rbac-badge-emerald">📡 GPS مفعّل</span>
+      </div>
+      <div id="lastAttendanceInfo" style="font-size:12px;color:#94a3b8;margin-bottom:12px;">لم يتم تسجيل حركة حضور اليوم بعد.</div>
+      <div class="rbac-grid-2" style="gap:10px;">
+        <button id="btnCheckIn" type="button" class="rbac-btn rbac-btn-primary gps-hero-btn" onclick="doAttendance('check_in')">🟢 تسجيل حضور</button>
+        <button id="btnCheckOut" type="button" class="rbac-btn rbac-btn-danger gps-hero-btn" onclick="doAttendance('check_out')">🔴 تسجيل انصراف</button>
+      </div>
+    </div>
+
+    <!-- CARD 2: ASSIGNED PLACES -->
+    <div class="rbac-card" style="margin-bottom:14px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div style="font-size:14.5px;font-weight:900;">📋 الأماكن المعيّنة لك</div>
+        <span id="assignedCountBadge" class="rbac-badge rbac-badge-cyan">0 مكان</span>
+      </div>
+      <div id="assignedPlacesList"></div>
+    </div>
+
+    <!-- CARD 3: RECENT VISITS (Only shown if rep_can_log_visits is enabled) -->
+    <div id="myVisitsCard" class="rbac-card rbac-hidden">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div style="font-size:14.5px;font-weight:900;">✅ آخر الزيارات المسجلة</div>
+        <span id="myVisitsCountBadge" class="rbac-badge rbac-badge-emerald">0</span>
+      </div>
+      <div id="myVisitsList"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: LOG FIELD VISIT -->
+  <div id="visitModal" class="rbac-modal-backdrop rbac-hidden">
+    <div class="rbac-modal">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <h3 style="margin:0;font-size:15.5px;">📝 تقرير زيارة ميدانية</h3>
+        <button type="button" class="rbac-btn rbac-btn-sm" onclick="closeVisitModal()">✕</button>
+      </div>
+      <form id="visitForm">
+        <input type="hidden" id="visPlaceId" />
+        <div class="rbac-field">
+          <label for="visPlaceName">اسم المكان / العميل *</label>
+          <input id="visPlaceName" class="rbac-input" required placeholder="مثال: سوبر ماركت النخبة" />
+        </div>
+        <div class="rbac-field">
+          <label for="visStatus">نتيجة الزيارة *</label>
+          <select id="visStatus" class="rbac-select">
+            <option value="interested">🟡 مهتم (Interested)</option>
+            <option value="order_placed">✅ تم الطلب / البيع (Order Placed)</option>
+            <option value="followup_needed">🔵 يحتاج متابعة (Follow-up Needed)</option>
+            <option value="closed">🔴 المحل مغلق (Closed)</option>
+          </select>
+        </div>
+        <div class="rbac-grid-2">
+          <div class="rbac-field">
+            <label for="visContactName">اسم المسؤول / جهة الاتصال</label>
+            <input id="visContactName" class="rbac-input" placeholder="اسم الشخص" />
+          </div>
+          <div class="rbac-field">
+            <label for="visContactPhone">رقم الهاتف</label>
+            <input id="visContactPhone" class="rbac-input" dir="ltr" placeholder="77..." />
+          </div>
+        </div>
+        <div class="rbac-field">
+          <label for="visNotes">ملاحظات الزيارة</label>
+          <textarea id="visNotes" class="rbac-textarea" rows="3" placeholder="اكتب تفاصيل الزيارة أو الطلب..."></textarea>
+        </div>
+        <div id="visPhotoWrap" class="rbac-field rbac-hidden">
+          <label for="visPhotoInput">📷 إرفاق صورة اختيارية من الميدان</label>
+          <input id="visPhotoInput" type="file" accept="image/*" capture="environment" class="rbac-input" />
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+          <button type="button" class="rbac-btn" onclick="closeVisitModal()">إلغاء</button>
+          <button id="submitVisitBtn" type="submit" class="rbac-btn rbac-btn-primary">💾 حفظ تقرير الزيارة</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD FIELD PLACE (Only if rep_can_add_places === true) -->
+  <div id="addPlaceModal" class="rbac-modal-backdrop rbac-hidden">
+    <div class="rbac-modal">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <h3 style="margin:0;font-size:15.5px;">➕ إضافة مكان جديد من الميدان</h3>
+        <button type="button" class="rbac-btn rbac-btn-sm" onclick="closeAddPlaceModal()">✕</button>
+      </div>
+      <form id="addPlaceForm">
+        <div class="rbac-field">
+          <label for="newPlName">اسم المكان *</label>
+          <input id="newPlName" class="rbac-input" required />
+        </div>
+        <div class="rbac-grid-2">
+          <div class="rbac-field">
+            <label for="newPlCat">التصنيف</label>
+            <input id="newPlCat" class="rbac-input" placeholder="بقالة / صيدلية..." />
+          </div>
+          <div class="rbac-field">
+            <label for="newPlPhone">الهاتف</label>
+            <input id="newPlPhone" class="rbac-input" dir="ltr" />
+          </div>
+        </div>
+        <div class="rbac-field">
+          <label for="newPlAddress">العنوان / الحي</label>
+          <input id="newPlAddress" class="rbac-input" />
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="rbac-btn" onclick="closeAddPlaceModal()">إلغاء</button>
+          <button id="submitAddPlaceBtn" type="submit" class="rbac-btn rbac-btn-primary">📍 حفظ المكان مع GPS</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="rbac-core.js"></script>
+  <script>
+    (async function () {
+      const RBAC = window.GeoRadarRBAC;
+      const session = await RBAC.requireRole(['rep']);
+      if (!session) return;
+
+      const profile = session.profile;
+      const company = session.company;
+      const repPerms = Object.assign({}, RBAC.DEFAULT_REP_PERMS, profile.permissions || {});
+
+      document.getElementById('repNameTitle').textContent = profile.full_name || profile.email;
+      document.getElementById('repCompanySub').textContent = company ? company.name : 'حساب مندوب';
+
+      // Strictly render ONLY tools enabled by Company Manager
+      if (repPerms.rep_can_log_visits) {
+        document.getElementById('btnQuickVisit').classList.remove('rbac-hidden');
+        document.getElementById('myVisitsCard').classList.remove('rbac-hidden');
+      }
+      if (repPerms.rep_can_add_places) {
+        document.getElementById('btnAddPlace').classList.remove('rbac-hidden');
+      }
+      if (repPerms.rep_can_search_map) {
+        document.getElementById('btnMapSearch').classList.remove('rbac-hidden');
+      }
+      if (repPerms.rep_can_export) {
+        document.getElementById('btnExportMyVisits').classList.remove('rbac-hidden');
+      }
+      if (repPerms.rep_can_upload_photos) {
+        document.getElementById('visPhotoWrap').classList.remove('rbac-hidden');
+      }
+      if (!repPerms.rep_require_gps_checkin) {
+        document.getElementById('gpsReqBadge').className = 'rbac-badge rbac-badge-slate';
+        document.getElementById('gpsReqBadge').textContent = '📡 GPS اختياري';
+      }
+
+      let myPlaces = [];
+      let myAttendance = [];
+      let myVisits = [];
+
+      async function loadAll() {
+        try {
+          [myPlaces, myAttendance, myVisits] = await Promise.all([
+            RBAC.listAssignedPlaces(profile.company_id, profile.id),
+            RBAC.listAttendanceLogs(profile.company_id, profile.id),
+            repPerms.rep_can_log_visits ? RBAC.listFieldVisits(profile.company_id, profile.id) : Promise.resolve([])
+          ]);
+        } catch (err) {
+          RBAC.showToast(err.message || 'تعذر تحميل البيانات', true);
+        }
+        renderAttendance();
+        renderPlaces();
+        if (repPerms.rep_can_log_visits) renderVisits();
+      }
+
+      function renderAttendance() {
+        const el = document.getElementById('lastAttendanceInfo');
+        if (!myAttendance.length) {
+          el.textContent = 'لم يتم تسجيل حركة حضور اليوم بعد.';
+          return;
+        }
+        const last = myAttendance[0];
+        const label = last.action === 'check_in' ? '🟢 آخر حركة: تسجيل حضور' : '🔴 آخر حركة: تسجيل انصراف';
+        const coords = (last.lat != null && last.lng != null) ? ` • GPS: ${last.lat}, ${last.lng}` : '';
+        el.innerHTML = `<strong style="color:#fff;">${label}</strong><br/>${RBAC.formatDateTime(last.recorded_at)}${coords}`;
+      }
+
+      function renderPlaces() {
+        const wrap = document.getElementById('assignedPlacesList');
+        document.getElementById('assignedCountBadge').textContent = `${myPlaces.length} مكان`;
+        if (!myPlaces.length) {
+          wrap.innerHTML = '<div style="text-align:center;color:#94a3b8;font-size:12.5px;padding:18px;">لا توجد أماكن معيّنة لك حالياً.</div>';
+          return;
+        }
+        wrap.innerHTML = myPlaces.map(p => {
+          const isVisited = p.status === 'visited';
+          const navUrl = (p.lat != null && p.lng != null)
+            ? `https://maps.google.com/?q=${p.lat},${p.lng}`
+            : `https://maps.google.com/?q=${encodeURIComponent((p.place_name || '') + ' ' + (p.address || ''))}`;
+          return `
+            <div class="place-card ${isVisited ? 'visited' : ''}">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                <div>
+                  <div style="font-weight:800;font-size:14px;color:#fff;">${RBAC.escapeHtml(p.place_name)}</div>
+                  <div style="font-size:11.5px;color:#94a3b8;">${RBAC.escapeHtml(p.category || '')}${p.address ? ' • ' + RBAC.escapeHtml(p.address) : ''}</div>
+                </div>
+                <span class="rbac-badge ${isVisited ? 'rbac-badge-emerald' : 'rbac-badge-amber'}">${isVisited ? '✓ تمت الزيارة' : 'معلّق'}</span>
+              </div>
+              ${p.notes ? `<div style="font-size:11.5px;color:#cbd5e1;margin-top:6px;">📝 ${RBAC.escapeHtml(p.notes)}</div>` : ''}
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">
+                <a href="${navUrl}" target="_blank" rel="noopener" class="rbac-btn rbac-btn-sm rbac-btn-cyan">🗺️ توجيه</a>
+                ${p.phone ? `<a href="tel:${RBAC.escapeHtml(p.phone)}" class="rbac-btn rbac-btn-sm">📞 اتصال</a>` : ''}
+                ${repPerms.rep_can_log_visits ? `<button type="button" class="rbac-btn rbac-btn-sm rbac-btn-primary" onclick="openVisitForPlace('${p.id}')">📝 تسجيل زيارة</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderVisits() {
+        const wrap = document.getElementById('myVisitsList');
+        document.getElementById('myVisitsCountBadge').textContent = myVisits.length;
+        if (!myVisits.length) {
+          wrap.innerHTML = '<div style="text-align:center;color:#94a3b8;font-size:12.5px;padding:14px;">لم تسجل أي زيارة بعد.</div>';
+          return;
+        }
+        wrap.innerHTML = myVisits.slice(0, 15).map(v => {
+          const meta = RBAC.VISIT_STATUS_META[v.visit_status] || { label: v.visit_status, cls: 'rbac-badge-slate' };
+          return `
+            <div class="place-card" style="padding:11px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <strong style="font-size:13px;color:#fff;">${RBAC.escapeHtml(v.place_name)}</strong>
+                <span class="rbac-badge ${meta.cls}">${meta.label}</span>
+              </div>
+              <div style="font-size:11px;color:#94a3b8;margin-top:4px;">${RBAC.formatDateTime(v.visited_at)}${v.contact_name ? ' • ' + RBAC.escapeHtml(v.contact_name) : ''}</div>
+              ${v.notes ? `<div style="font-size:12px;color:#cbd5e1;margin-top:4px;">${RBAC.escapeHtml(v.notes)}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      window.doAttendance = async function (action) {
+        const btn = document.getElementById(action === 'check_in' ? 'btnCheckIn' : 'btnCheckOut');
+        btn.disabled = true;
+        try {
+          let gps = { lat: null, lng: null, accuracy: null };
+          try {
+            gps = await RBAC.captureGpsPosition();
+          } catch (gpsErr) {
+            if (repPerms.rep_require_gps_checkin) throw gpsErr;
+          }
+          await RBAC.logAttendance({
+            company_id: profile.company_id,
+            rep_id: profile.id,
+            action,
+            lat: gps.lat,
+            lng: gps.lng,
+            accuracy_meters: gps.accuracy
+          });
+          await loadAll();
+          RBAC.showToast(action === 'check_in' ? '✅ تم تسجيل حضورك بنجاح!' : '✅ تم تسجيل انصرافك بنجاح!');
+        } catch (err) {
+          RBAC.showToast(err.message || 'تعذر تسجيل الحركة', true);
+        } finally {
+          btn.disabled = false;
+        }
+      };
+
+      window.openVisitModal = function (place) {
+        if (!repPerms.rep_can_log_visits) return;
+        document.getElementById('visitForm').reset();
+        document.getElementById('visPlaceId').value = place ? place.id : '';
+        document.getElementById('visPlaceName').value = place ? place.place_name : '';
+        document.getElementById('visContactPhone').value = place ? (place.phone || '') : '';
+        document.getElementById('visitModal').classList.remove('rbac-hidden');
+      };
+
+      window.openVisitForPlace = function (id) {
+        const pl = myPlaces.find(p => p.id === id);
+        openVisitModal(pl);
+      };
+
+      window.closeVisitModal = function () {
+        document.getElementById('visitModal').classList.add('rbac-hidden');
+      };
+
+      document.getElementById('visitForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!repPerms.rep_can_log_visits) return;
+        const btn = document.getElementById('submitVisitBtn');
+        btn.disabled = true;
+        try {
+          let gps = { lat: null, lng: null, accuracy: null };
+          try { gps = await RBAC.captureGpsPosition(); } catch (_) {}
+
+          let photoUrl = '';
+          if (repPerms.rep_can_upload_photos) {
+            const fileEl = document.getElementById('visPhotoInput');
+            if (fileEl && fileEl.files && fileEl.files[0]) {
+              photoUrl = await RBAC.compressPhotoToDataUrl(fileEl.files[0], 720);
+            }
+          }
+
+          await RBAC.logFieldVisit({
+            company_id: profile.company_id,
+            rep_id: profile.id,
+            place_id: document.getElementById('visPlaceId').value || null,
+            place_name: document.getElementById('visPlaceName').value.trim(),
+            visit_status: document.getElementById('visStatus').value,
+            contact_name: document.getElementById('visContactName').value.trim(),
+            contact_phone: document.getElementById('visContactPhone').value.trim(),
+            notes: document.getElementById('visNotes').value.trim(),
+            photo_url: photoUrl,
+            lat: gps.lat,
+            lng: gps.lng,
+            accuracy_meters: gps.accuracy
+          });
+          closeVisitModal();
+          await loadAll();
+          RBAC.showToast('✅ تم حفظ تقرير الزيارة بنجاح!');
+        } catch (err) {
+          RBAC.showToast(err.message || 'تعذر حفظ الزيارة', true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      window.openAddPlaceModal = function () {
+        if (!repPerms.rep_can_add_places) return;
+        document.getElementById('addPlaceForm').reset();
+        document.getElementById('addPlaceModal').classList.remove('rbac-hidden');
+      };
+
+      window.closeAddPlaceModal = function () {
+        document.getElementById('addPlaceModal').classList.add('rbac-hidden');
+      };
+
+      document.getElementById('addPlaceForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!repPerms.rep_can_add_places) return;
+        const btn = document.getElementById('submitAddPlaceBtn');
+        btn.disabled = true;
+        try {
+          let gps = { lat: null, lng: null };
+          try { gps = await RBAC.captureGpsPosition(); } catch (_) {}
+          await RBAC.addAssignedPlace({
+            company_id: profile.company_id,
+            assigned_to: profile.id,
+            assigned_by: profile.id,
+            place_name: document.getElementById('newPlName').value.trim(),
+            category: document.getElementById('newPlCat').value.trim(),
+            phone: document.getElementById('newPlPhone').value.trim(),
+            address: document.getElementById('newPlAddress').value.trim(),
+            lat: gps.lat,
+            lng: gps.lng,
+            source: 'rep_field',
+            status: 'pending'
+          });
+          closeAddPlaceModal();
+          await loadAll();
+          RBAC.showToast('✅ تمت إضافة المكان الجديد بنجاح!');
+        } catch (err) {
+          RBAC.showToast(err.message || 'تعذر إضافة المكان', true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      window.exportMyVisits = function () {
+        if (!repPerms.rep_can_export) return;
+        RBAC.exportCsv(
+          'my-field-visits.csv',
+          ['المكان', 'الحالة', 'جهة الاتصال', 'الهاتف', 'الملاحظات', 'الوقت', 'Lat', 'Lng'],
+          myVisits.map(v => [v.place_name, v.visit_status, v.contact_name, v.contact_phone, v.notes, RBAC.formatDateTime(v.visited_at), v.lat ?? '', v.lng ?? ''])
+        );
+      };
+
+      await loadAll();
+    })();
+  </script>
+</body>
+</html>

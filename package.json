@@ -1,0 +1,27 @@
+{
+  "name": "georadar-field-crm",
+  "version": "1.0.0",
+  "description": "GeoRadar Field CRM — 3-Tier Invite-Only Hierarchy, Map Extractor Integration & Live GPS Field Operations",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "georadar",
+    "field-crm",
+    "rbac",
+    "supabase",
+    "gps-attendance",
+    "google-maps-extractor"
+  ],
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@turf/boolean-point-in-polygon": "^7.4.0",
+    "bcryptjs": "^3.0.3",
+    "libphonenumber-js": "^1.13.16"
+  }
+}
