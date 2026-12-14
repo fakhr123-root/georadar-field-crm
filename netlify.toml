@@ -3,6 +3,11 @@
   command = ""
 
 [[redirects]]
+  from = "/"
+  to = "/login.html"
+  status = 200
+
+[[redirects]]
   from = "/admin"
   to = "/admin.html"
   status = 200
@@ -29,12 +34,12 @@
 
 [[redirects]]
   from = "/extractor"
-  to = "/index.html"
+  to = "/extractor.html"
   status = 200
 
 [[redirects]]
   from = "/extractor/*"
-  to = "/index.html"
+  to = "/extractor.html"
   status = 200
 
 [[headers]]

@@ -59,7 +59,7 @@
     <div id="repToolsBar" class="tool-bar">
       <button id="btnQuickVisit" type="button" class="rbac-btn rbac-btn-primary rbac-btn-sm rbac-hidden" onclick="openVisitModal()">📝 تسجيل زيارة</button>
       <button id="btnAddPlace" type="button" class="rbac-btn rbac-btn-cyan rbac-btn-sm rbac-hidden" onclick="openAddPlaceModal()">➕ إضافة مكان جديد</button>
-      <a id="btnMapSearch" href="index.html" class="rbac-btn rbac-btn-sm rbac-hidden">🗺️ البحث في الخريطة</a>
+      <a id="btnMapSearch" href="extractor.html" class="rbac-btn rbac-btn-sm rbac-hidden">🗺️ البحث في الخريطة</a>
       <button id="btnExportMyVisits" type="button" class="rbac-btn rbac-btn-sm rbac-hidden" onclick="exportMyVisits()">📥 تصدير زياراتي</button>
     </div>
 
@@ -183,6 +183,7 @@
       const RBAC = window.GeoRadarRBAC;
       const session = await RBAC.requireRole(['rep']);
       if (!session) return;
+      RBAC.mountDemoRoleSwitcher('rep');
 
       const profile = session.profile;
       const company = session.company;

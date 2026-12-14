@@ -9847,14 +9847,14 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // Static file serving (clean routes for /, /extractor, /admin, /login, /manager, /rep + static assets)
+  // Static file serving (clean routes for /, /login, /admin, /manager, /rep, /extractor + static assets)
   let reqPath = pathname;
-  if (pathname === '/' || pathname === '/extractor' || pathname === '/extractor/') {
-    reqPath = '/index.html';
+  if (pathname === '/' || pathname === '/login' || pathname === '/login/') {
+    reqPath = '/login.html';
+  } else if (pathname === '/extractor' || pathname === '/extractor/') {
+    reqPath = '/extractor.html';
   } else if (pathname === '/admin' || pathname === '/admin/') {
     reqPath = '/admin.html';
-  } else if (pathname === '/login' || pathname === '/login/') {
-    reqPath = '/login.html';
   } else if (pathname === '/manager' || pathname === '/manager/') {
     reqPath = '/manager.html';
   } else if (pathname === '/rep' || pathname === '/rep/') {

@@ -61,7 +61,7 @@
         </div>
       </div>
       <div class="rbac-actions">
-        <a id="extractorLinkBtn" href="index.html" class="rbac-btn rbac-btn-sm rbac-btn-cyan">🗺️ مستخرج الخرائط</a>
+        <a id="extractorLinkBtn" href="extractor.html" class="rbac-btn rbac-btn-sm rbac-btn-cyan">🗺️ مستخرج الخرائط</a>
         <button id="addRepTopBtn" type="button" class="rbac-btn rbac-btn-sm rbac-btn-primary" onclick="openRepModal()">+ إضافة مندوب</button>
         <button id="addCoMgrTopBtn" type="button" class="rbac-btn rbac-btn-sm rbac-hidden" onclick="openCoMgrModal()">+ مدير مساعد</button>
         <button type="button" class="rbac-btn rbac-btn-sm" onclick="openSupportModal()">🎧 طلب دعم</button>
@@ -505,8 +505,9 @@
   <script>
     (async function () {
       const RBAC = window.GeoRadarRBAC;
-      const session = await RBAC.requireRole(['manager', 'super_admin']);
+      const session = await RBAC.requireRole(['manager']);
       if (!session) return;
+      RBAC.mountDemoRoleSwitcher('manager');
 
       const company = session.company;
       if (!company) {

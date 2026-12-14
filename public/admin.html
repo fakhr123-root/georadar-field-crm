@@ -62,7 +62,7 @@
       </div>
       <div class="rbac-actions">
         <span id="dbModeBadge" class="rbac-badge rbac-badge-cyan">🟡 وضع التجربة المحلي</span>
-        <a href="index.html" class="rbac-btn rbac-btn-sm">🗺️ مستخرج الخرائط</a>
+        <a href="extractor.html" class="rbac-btn rbac-btn-sm">🗺️ مستخرج الخرائط</a>
         <button type="button" class="rbac-btn rbac-btn-sm rbac-btn-primary" onclick="openCompanyModal()">+ إنشاء مدير شركة جديد</button>
         <button type="button" class="rbac-btn rbac-btn-sm rbac-btn-danger" onclick="window.GeoRadarRBAC.logout()">🚪 خروج</button>
       </div>
@@ -343,6 +343,7 @@
       const RBAC = window.GeoRadarRBAC;
       const session = await RBAC.requireRole(['super_admin']);
       if (!session) return;
+      RBAC.mountDemoRoleSwitcher('super_admin');
 
       let companies = [];
       let tickets = [];

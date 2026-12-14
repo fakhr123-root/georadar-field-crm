@@ -449,8 +449,39 @@
     return next;
   }
 
+  function activateDemoRole(targetRole) {
+    const db = loadDemoDb();
+    let profile = db.profiles.find(p => p.role === targetRole && p.status === 'active');
+    if (!profile) {
+      profile = db.profiles.find(p => p.role === targetRole);
+    }
+    if (!profile) return null;
+    const company = profile.company_id ? (db.companies.find(c => c.id === profile.company_id) || null) : null;
+    const sess = { mode: 'demo', userId: profile.id, profile, company };
+    setSession(sess);
+    return sess;
+  }
+
   async function requireRole(allowedRoles) {
-    const sess = await refreshSession();
+    let sess = await refreshSession();
+
+    // In Demo / Preview Mode: allow direct URL access to /admin, /manager, /rep
+    // without bouncing the owner back to a previously opened role's screen.
+    if (!isSupabaseLive()) {
+      const targetRole = Array.isArray(allowedRoles) && allowedRoles.length ? allowedRoles[0] : null;
+      if (!sess || !sess.profile || (allowedRoles && !allowedRoles.includes(sess.profile.role))) {
+        if (targetRole) {
+          sess = activateDemoRole(targetRole);
+        }
+      }
+      if (!sess || !sess.profile) {
+        window.location.href = 'login.html';
+        return null;
+      }
+      return sess;
+    }
+
+    // Live Supabase Mode: strict role isolation
     if (!sess || !sess.profile) {
       window.location.href = 'login.html';
       return null;
@@ -465,6 +496,46 @@
       return null;
     }
     return sess;
+  }
+
+  function mountDemoRoleSwitcher(activeRole) {
+    if (isSupabaseLive()) return;
+    if (document.getElementById('demoRoleSwitcherBar')) return;
+    const container = document.querySelector('.rbac-shell') || document.querySelector('.rep-mobile-shell') || document.body;
+    const bar = document.createElement('div');
+    bar.id = 'demoRoleSwitcherBar';
+    bar.style.cssText = [
+      'display:flex',
+      'flex-wrap:wrap',
+      'align-items:center',
+      'justify-content:space-between',
+      'gap:8px',
+      'padding:9px 14px',
+      'margin-bottom:12px',
+      'border-radius:14px',
+      'background:rgba(8, 16, 30, 0.92)',
+      'border:1px solid rgba(56, 189, 248, 0.35)',
+      'box-shadow:0 8px 22px rgba(0,0,0,0.32)'
+    ].join(';');
+
+    const links = [
+      { role: 'super_admin', href: 'admin.html', label: '👑 صاحب البرنامج' },
+      { role: 'manager', href: 'manager.html', label: '🏢 مدير الشركة' },
+      { role: 'rep', href: 'rep.html', label: '📍 المندوب الميداني' },
+      { role: 'login', href: 'login.html', label: '🔐 بوابة الدخول' }
+    ];
+
+    const pillsHtml = links.map(item => {
+      const isActive = item.role === activeRole;
+      const cls = isActive ? 'rbac-btn rbac-btn-sm rbac-btn-primary' : 'rbac-btn rbac-btn-sm';
+      return `<a href="${item.href}" class="${cls}" style="${isActive ? 'pointer-events:none;' : ''}">${item.label}</a>`;
+    }).join('');
+
+    bar.innerHTML =
+      `<div style="font-size:11.5px;font-weight:800;color:#7dd3fc;">🧪 وضع المعاينة والتجربة السريعة — بدّل بين المستويات بنقرة واحدة:</div>` +
+      `<div style="display:flex;flex-wrap:wrap;gap:6px;">${pillsHtml}</div>`;
+
+    container.insertBefore(bar, container.firstChild);
   }
 
   // ==================== SUPER ADMIN API (LEVEL 1) ====================
@@ -1297,6 +1368,7 @@
     logout,
     refreshSession,
     requireRole,
+    mountDemoRoleSwitcher,
     resetDemoDb,
     // Level 1
     listCompanies,
